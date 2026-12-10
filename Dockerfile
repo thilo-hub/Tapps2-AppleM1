@@ -8,17 +8,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         openssh-server xauth \
         libexpat1 libgtk2.0-0 libxkbcommon0 libgtk-3-0 libcurl4
 
-#    && rm -rf /var/lib/apt/lists/*
-
 # DEBUG
-RUN apt install -y --no-install-recommends  apt-file && apt-file update
+#RUN apt install -y --no-install-recommends  apt-file && apt-file update
 
 RUN --mount=type=bind,source=tapps2-amd64.deb,target=/tmp/tapps2-amd64.deb \
     --mount=type=bind,source=winsol-amd64.deb,target=/tmp/winsol-amd64.deb \
     --mount=type=bind,source=tadesigner-amd64.deb,target=/tmp/tadesigner-amd64.deb \
     apt-get update \
-    && apt-get install -y --no-install-recommends  /tmp/tapps2-amd64.deb /tmp/winsol-amd64.deb /tmp/tadesigner-amd64.deb
-# && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends  /tmp/tapps2-amd64.deb /tmp/winsol-amd64.deb /tmp/tadesigner-amd64.deb \
+    && rm -rf /var/lib/apt/lists/*
 
 ## Start taps
 # docker run -e DISPLAY=host.docker.internal:0

@@ -20,6 +20,11 @@ Using docker and qemu to execute the software and MacOS XQuartz to provide the X
 Building/creating the Dockerfile:
 
 ```
+make
+```
+or
+
+```
 docker build --platform linux/amd64 -t thiloj/tapps2 .
 ```
 
@@ -37,6 +42,8 @@ StartTapps2.sh $PWD
 It is possible to start TAPPS using the app-icon. Quartz & Docker need to be installed, but the docker exec should pull automatically.
 It will use your ~/Documents folder -- this might not be what you want if security is on your prio list.
 Changing the script is easy though.
+
+There are two more *.app folders Winsol.app and TA-Designer.app  recognized/build based on the directory (app) name, they start these tools respecitvly.
 
 ## External references ##
 

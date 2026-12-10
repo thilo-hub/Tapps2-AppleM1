@@ -1,27 +1,32 @@
-FROM rofrano/vagrant-provider:debian
-MAINTAINER thilo-hub@nispuk.com
+FROM debian:bookworm-slim
+LABEL maintainer="thilo-hub@nispuk.com"
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update --fix-missing
-RUN apt-get install -y zip xz-utils less libfreetype6 libglib2.0-0 libxxf86vm1 libgtk2.0-common libsm6
 
-ADD ./tapps2-amd64.deb tapps2-amd64.deb
-ADD ./tapps2-amd64.deb tapps2-amd64.deb
-RUN apt-get install -y ./tapps2-amd64.deb
-RUN rm ./tapps2-amd64.deb
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        zip xz-utils less libfreetype6 libglib2.0-0 \
+        libxxf86vm1 libgtk2.0-common libsm6 \
+        openssh-server xauth \
+        libexpat1 libgtk2.0-0 libxkbcommon0 libgtk-3-0 libcurl4
 
-ADD ./winsol-amd64.deb winsol-amd64.deb
-RUN apt-get install -y ./winsol-amd64.deb
-RUN rm ./winsol-amd64.deb
+#    && rm -rf /var/lib/apt/lists/*
+
+# DEBUG
+RUN apt install -y --no-install-recommends  apt-file && apt-file update
+
+RUN --mount=type=bind,source=tapps2-amd64.deb,target=/tmp/tapps2-amd64.deb \
+    --mount=type=bind,source=winsol-amd64.deb,target=/tmp/winsol-amd64.deb \
+    --mount=type=bind,source=tadesigner-amd64.deb,target=/tmp/tadesigner-amd64.deb \
+    apt-get update \
+    && apt-get install -y --no-install-recommends  /tmp/tapps2-amd64.deb /tmp/winsol-amd64.deb /tmp/tadesigner-amd64.deb
+# && rm -rf /var/lib/apt/lists/*
 
 ## Start taps
 # docker run -e DISPLAY=host.docker.internal:0
 #ENV DISPLAY=host.docker.internal:0
-RUN useradd Tapps2 -d /Work -p ""
-RUN mkdir -p /Work/.local/share /run/sshd /Work/Files
-RUN chown -R Tapps2 /Work
-RUN touch /Work/.hushlogin
+RUN useradd -m  -d /Work -s /bin/bash -p "" Tapps2 && \
+    mkdir -p /Work/.local/share /run/sshd /Work/Files && \
+    chown -R Tapps2 /Work && \
+    touch /Work/.hushlogin
 
 ADD ./sshd_config /etc/ssh/sshd_config
-RUN /usr/sbin/sshd
-ENTRYPOINT /usr/sbin/sshd -D
-# ENTRYPOINT Tapps2 
+ENTRYPOINT ["/usr/sbin/sshd", "-D", "-e"]

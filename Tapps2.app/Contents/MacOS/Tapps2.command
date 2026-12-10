@@ -1,56 +1,69 @@
-#!/bin/sh
+#!/bin/bash
 (env
 set -vx
 echo "Myself: $0"
-APP=$(dirname "$0")
-BASE="$APP/..";
+APP="$(cd "$(dirname "$0")" && pwd)"
+CONF="$APP/../Resources"
+mkdir -p "$CONF"
+CONF="$CONF/tapps2.config.tar.gz"
 
-DCONF="$BASE/Resources"
-test -d "$DCONF" || mkdir "$DCONF"
-# We are storing preferences in the tar archive as the docker is volatile
-DCONF="$DCONF/tapps2.config.tar.gz"
+for d in "$(mdfind 'kMDItemCFBundleIdentifier == "com.docker.docker"' | grep '/Docker.app$' | head -1)/Contents/Resources/bin" \
+         /Applications/Docker.app/Contents/Resources/bin /opt/homebrew/bin /usr/local/bin; do
+  [ -x "$d/docker" ] && PATH="$d:$PATH" && break
+done
 
-ls -la $(dirname "$0")
-ls -ltra  
-cd $(dirname "$0")
-# Im not sure if this is the best way to use docker - maybe there is a better one?
-DOCKER_BIN=$(mdfind 'kMDItemCFBundleIdentifier == "com.docker.docker"' | grep '/Docker.app$' | head -1)/Contents/Resources/bin
-PATH=$DOCKER_BIN:$PATH
+# A few ways to find the wanted app
 
-# Build the container like:
-# docker build --platform linux/amd64 -t thiloj/tapps2 .
-
+# default
 TOOL=Tapps2;
+#If running from XXX.app
+echo "Check: $APP"
+for F in $(echo  "$APP" | tr '/' ' '); do
+    echo "T: $F"
+	case $F in 
+          *.app) 
+		TOOL=$(basename $F .app);; 
+	esac 
+done; 
+#if specified as an argument
 case "$1" in
-    Winsol) shift
-	    TOOL=Winsol;;
-    Tapps2) shift;;
+  Winsol) shift; TOOL=Winsol ;;
+  TA-Designer) shift; TOOL=TA-Designer ;;
+  Tapps2) shift ;;
 esac
-    
-#Either a specified directory as the base or use $HOME"
-set "$@" "$HOME"
-MP="$1"
-test -d "$MP" || MP="$(dirname "$MP")"
-docker run -d  --rm  --platform linux/amd64 -ti -v "$MP:/Work/Files" -p 2222:22  --name Tapps2    thiloj/tapps2
-sleep 3
-echo "Load config"
-test -f $DCONF && ssh -p 2222 Tapps2@localhost tar xf - < $DCONF
-ssh -Y  -p 2222 Tapps2@localhost $TOOL
-echo "Save config"
-ssh -p 2222 Tapps2@localhost tar -cf - ".??*"  > $DCONF
-pkill quartz &
-docker kill Tapps2
 
-wait
-exit;
 
-# Would be nice if this would work:
-#  -v $(dirname "$DISPLAY"):/tmp/socket  
-# And then just 
-docker run -d  --rm  --platform linux/amd64 -ti -v $(pwd):$(pwd) -p 2222:22  \
-    -v $(dirname "$DISPLAY")=$(dirname "$DISPLAY") \
-    -e DISPLAY=$DISPLAY --name Tapps2  --entrypoint Tapps2  thiloj/tapps2
+MP="${1:-$HOME}"
+[ -d "$MP" ] || MP="$(dirname "$MP")"
 
-# If think https://github.com/docker/for-mac/issues/483  explains its not coming on MacOs...
-)  >/tmp/b.env 2>&1
+#Docker image name
+NAME=Tapps2
+SSH_OPTS=(-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR)
 
+cleanup() { docker stop -t 2  "$NAME" >/dev/null 2>&1; }
+trap cleanup EXIT
+
+docker run -d --rm --platform linux/amd64 \
+  -v "$MP:/Work/Files" -p 127.0.0.1::22 --name "$NAME" thiloj/tapps2 >/dev/null || exit 1
+
+PORT=$(docker port "$NAME" 22/tcp | head -1 | sed 's/.*://')
+SSH=(ssh "${SSH_OPTS[@]}" -p "$PORT")
+
+# wait for sshd, up to ~60 s
+for i in $(seq 60); do
+  "${SSH[@]}" -o ConnectTimeout=2 -o BatchMode=yes Tapps2@localhost true 2>/dev/null && break
+  sleep 1
+done
+
+[ -f "$CONF" ] && "${SSH[@]}" Tapps2@localhost tar xzf - < "$CONF"
+
+"${SSH[@]}" -Y -C Tapps2@localhost "$TOOL"
+
+# save config only if tar succeeds
+if "${SSH[@]}" Tapps2@localhost tar czf - '.[!.]*' > "$CONF.tmp"; then
+  mv "$CONF.tmp" "$CONF"
+else
+  rm -f "$CONF.tmp"
+fi
+#  Capture shell error/output in /tmp....
+)  2>&1 | tee /tmp/Tapps2.output.log 2>&1
